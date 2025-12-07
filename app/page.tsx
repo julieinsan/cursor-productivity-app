@@ -15,6 +15,7 @@ export interface CalendarItem {
   todoId: string
   text: string
   date: string
+  completed: boolean
 }
 
 export default function Home() {
@@ -30,7 +31,13 @@ export default function Home() {
       setTodos(JSON.parse(savedTodos))
     }
     if (savedCalendarItems) {
-      setCalendarItems(JSON.parse(savedCalendarItems))
+      const parsed = JSON.parse(savedCalendarItems)
+      // Migrate old calendar items that don't have completed field
+      const migrated = parsed.map((item: CalendarItem) => ({
+        ...item,
+        completed: item.completed !== undefined ? item.completed : false,
+      }))
+      setCalendarItems(migrated)
     }
   }, [])
 
@@ -79,12 +86,21 @@ export default function Home() {
       todoId,
       text: todo.text,
       date,
+      completed: false,
     }
     setCalendarItems([...calendarItems, newCalendarItem])
+    // Remove the task from the to-do list after adding to calendar
+    setTodos(todos.filter(t => t.id !== todoId))
   }
 
   const removeFromCalendar = (id: string) => {
     setCalendarItems(calendarItems.filter(item => item.id !== id))
+  }
+
+  const toggleCalendarItem = (id: string) => {
+    setCalendarItems(calendarItems.map(item => 
+      item.id === id ? { ...item, completed: !item.completed } : item
+    ))
   }
 
   return (
@@ -103,6 +119,7 @@ export default function Home() {
             calendarItems={calendarItems}
             onDrop={addToCalendar}
             onRemove={removeFromCalendar}
+            onToggle={toggleCalendarItem}
           />
         </div>
       </div>

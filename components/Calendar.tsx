@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, getDay } from 'date-fns'
 import { CalendarItem } from '@/app/page'
 
@@ -8,10 +8,12 @@ interface CalendarProps {
   calendarItems: CalendarItem[]
   onDrop: (todoId: string, date: string) => void
   onRemove: (id: string) => void
+  onToggle: (id: string) => void
 }
 
-export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarProps) {
+export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: CalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date())
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null)
 
   const monthStart = startOfMonth(currentDate)
   const monthEnd = endOfMonth(currentDate)
@@ -45,6 +47,14 @@ export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarPr
 
   const formatDateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
+  const handleDateClick = (date: Date) => {
+    setSelectedDate(date)
+  }
+
+  const handleCloseModal = () => {
+    setSelectedDate(null)
+  }
+
   const goToPreviousMonth = () => {
     setCurrentDate(subMonths(currentDate, 1))
   }
@@ -54,6 +64,21 @@ export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarPr
   }
 
   const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+  const selectedDateItems = selectedDate 
+    ? calendarItems.filter(item => item.date === format(selectedDate, 'yyyy-MM-dd'))
+    : []
+
+  // Close modal on Escape key
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && selectedDate) {
+        setSelectedDate(null)
+      }
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [selectedDate])
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -105,11 +130,12 @@ export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarPr
               key={formatDateKey(day)}
               onDragOver={handleDragOver}
               onDrop={(e) => handleDrop(e, day)}
+              onClick={() => handleDateClick(day)}
               className={`
                 aspect-square border border-gray-200 rounded-lg p-2
                 ${isCurrentMonth ? 'bg-white' : 'bg-gray-50'}
                 ${isToday ? 'ring-2 ring-emerald-500' : ''}
-                hover:bg-gray-50 transition-colors
+                hover:bg-gray-50 transition-colors cursor-pointer
                 min-h-[100px] flex flex-col
               `}
             >
@@ -123,11 +149,20 @@ export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarPr
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className="text-xs bg-emerald-100 text-emerald-800 px-2 py-1 rounded truncate flex items-center justify-between group"
+                    className={`text-xs px-2 py-1 rounded truncate flex items-center justify-between group ${
+                      item.completed
+                        ? 'bg-gray-200 text-gray-500'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
                   >
-                    <span className="truncate flex-1">{item.text}</span>
+                    <span className={`truncate flex-1 ${item.completed ? 'line-through' : ''}`}>
+                      {item.text}
+                    </span>
                     <button
-                      onClick={() => onRemove(item.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRemove(item.id)
+                      }}
                       className="opacity-0 group-hover:opacity-100 text-emerald-600 hover:text-emerald-800 ml-1"
                       aria-label="Remove"
                     >
@@ -140,6 +175,78 @@ export default function Calendar({ calendarItems, onDrop, onRemove }: CalendarPr
           )
         })}
       </div>
+
+      {/* Date Detail Modal */}
+      {selectedDate && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4"
+          onClick={handleCloseModal}
+        >
+          <div 
+            className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+              <h3 className="text-2xl font-semibold text-gray-800">
+                {format(selectedDate, 'EEEE, MMMM d, yyyy')}
+              </h3>
+              <button
+                onClick={handleCloseModal}
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-gray-600 hover:text-gray-800"
+                aria-label="Close"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            
+            <div className="p-6">
+              {selectedDateItems.length === 0 ? (
+                <p className="text-gray-500 text-center py-8">No tasks for this date.</p>
+              ) : (
+                <div className="space-y-3">
+                  {selectedDateItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`flex items-center gap-3 p-4 rounded-lg border transition-colors ${
+                        item.completed 
+                          ? 'bg-gray-50 border-gray-200 opacity-75' 
+                          : 'bg-emerald-50 border-emerald-200'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={item.completed}
+                        onChange={() => onToggle(item.id)}
+                        className="w-5 h-5 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer flex-shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      <span 
+                        className={`flex-1 text-gray-800 ${
+                          item.completed ? 'line-through text-gray-500' : ''
+                        }`}
+                      >
+                        {item.text}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onRemove(item.id)
+                        }}
+                        className="text-red-500 hover:text-red-700 px-2 py-1 hover:bg-red-50 rounded transition-colors"
+                        aria-label="Remove"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
