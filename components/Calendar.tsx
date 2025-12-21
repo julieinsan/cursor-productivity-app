@@ -9,11 +9,18 @@ interface CalendarProps {
   onDrop: (todoId: string, date: string) => void
   onRemove: (id: string) => void
   onToggle: (id: string) => void
+  draggedTodoId?: string | null
+  onDragStart?: (todoId: string | null) => void
 }
 
-export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: CalendarProps) {
+export default function Calendar({ calendarItems, onDrop, onRemove, onToggle, draggedTodoId: propDraggedTodoId, onDragStart: propOnDragStart }: CalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState<Date | null>(null)
+  const [internalDraggedTodoId, setInternalDraggedTodoId] = useState<string | null>(null)
+  
+  // Use prop if provided, otherwise use internal state
+  const draggedTodoId = propDraggedTodoId !== undefined ? propDraggedTodoId : internalDraggedTodoId
+  const setDraggedTodoId = propOnDragStart || setInternalDraggedTodoId
 
   const monthStart = startOfMonth(currentDate)
   const monthEnd = endOfMonth(currentDate)
@@ -40,6 +47,7 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
     }
   }
 
+
   const getItemsForDate = (date: Date) => {
     const dateString = format(date, 'yyyy-MM-dd')
     return calendarItems.filter(item => item.date === dateString)
@@ -48,7 +56,17 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
   const formatDateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
   const handleDateClick = (date: Date) => {
-    setSelectedDate(date)
+    // If a todo is selected (mobile mode), assign it to this date
+    if (draggedTodoId) {
+      const dateString = format(date, 'yyyy-MM-dd')
+      onDrop(draggedTodoId, dateString)
+      if (setDraggedTodoId) {
+        setDraggedTodoId(null)
+      }
+    } else {
+      // Otherwise, open the date detail modal
+      setSelectedDate(date)
+    }
   }
 
   const handleCloseModal = () => {
@@ -106,7 +124,7 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
         {weekDays.map((day) => (
           <div
             key={day}
@@ -132,24 +150,26 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
               onDrop={(e) => handleDrop(e, day)}
               onClick={() => handleDateClick(day)}
               className={`
-                aspect-square border border-gray-200 rounded-lg p-2
+                aspect-square border border-gray-200 rounded-lg p-1 sm:p-2
                 ${isCurrentMonth ? 'bg-white' : 'bg-gray-50'}
                 ${isToday ? 'ring-2 ring-emerald-500' : ''}
-                hover:bg-gray-50 transition-colors cursor-pointer
-                min-h-[100px] flex flex-col
+                ${draggedTodoId ? 'bg-emerald-100 ring-2 ring-emerald-400' : ''}
+                hover:bg-gray-50 active:bg-emerald-50 transition-colors cursor-pointer touch-manipulation
+                min-h-[50px] sm:min-h-[100px] flex flex-col
               `}
             >
               <div className={`
-                text-sm font-medium mb-1
+                text-xs sm:text-sm font-medium mb-0.5 sm:mb-1
                 ${isToday ? 'text-emerald-600' : isCurrentMonth ? 'text-gray-800' : 'text-gray-400'}
               `}>
                 {format(day, 'd')}
               </div>
-              <div className="flex-1 overflow-y-auto space-y-1">
+              <div className="flex-1 overflow-y-auto space-y-0.5 sm:space-y-1">
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className={`text-xs px-2 py-1 rounded truncate flex items-center justify-between group ${
+                    onClick={(e) => e.stopPropagation()}
+                    className={`text-[10px] sm:text-xs px-1 sm:px-2 py-0.5 sm:py-1 rounded truncate flex items-center justify-between group ${
                       item.completed
                         ? 'bg-gray-200 text-gray-500'
                         : 'bg-emerald-100 text-emerald-800'
@@ -163,7 +183,7 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
                         e.stopPropagation()
                         onRemove(item.id)
                       }}
-                      className="opacity-0 group-hover:opacity-100 text-emerald-600 hover:text-emerald-800 ml-1"
+                      className="opacity-70 sm:opacity-0 group-hover:opacity-100 text-emerald-600 hover:text-emerald-800 ml-1 text-xs sm:text-base"
                       aria-label="Remove"
                     >
                       ×
@@ -171,6 +191,11 @@ export default function Calendar({ calendarItems, onDrop, onRemove, onToggle }: 
                   </div>
                 ))}
               </div>
+              {draggedTodoId && (
+                <div className="text-[8px] sm:text-xs text-emerald-600 font-medium mt-auto pt-0.5">
+                  Tap to assign
+                </div>
+              )}
             </div>
           )
         })}

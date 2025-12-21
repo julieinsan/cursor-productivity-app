@@ -9,6 +9,8 @@ interface TodoListProps {
   onDelete: (id: string) => void
   onToggle: (id: string) => void
   onDragStart: (todoId: string) => void
+  selectedTodoId?: string | null
+  onSelectTodo?: (todoId: string | null) => void
 }
 
 export default function TodoList({
@@ -17,6 +19,8 @@ export default function TodoList({
   onDelete,
   onToggle,
   onDragStart,
+  selectedTodoId,
+  onSelectTodo,
 }: TodoListProps) {
   const [inputValue, setInputValue] = useState('')
 
@@ -64,29 +68,66 @@ export default function TodoList({
           <p className="text-gray-500 text-center py-8">No tasks yet. Add one above!</p>
         )}
         
-        {incompleteTodos.map((todo) => (
-          <div
-            key={todo.id}
-            draggable
-            onDragStart={(e) => handleDragStart(e, todo.id)}
-            className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200 hover:border-emerald-300 cursor-move transition-colors group"
-          >
-            <input
-              type="checkbox"
-              checked={todo.completed}
-              onChange={() => onToggle(todo.id)}
-              className="w-5 h-5 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer"
-            />
-            <span className="flex-1 text-gray-800">{todo.text}</span>
-            <button
-              onClick={() => onDelete(todo.id)}
-              className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 transition-opacity px-2"
-              aria-label="Delete"
+        {incompleteTodos.map((todo) => {
+          const isSelected = selectedTodoId === todo.id
+          return (
+            <div
+              key={todo.id}
+              draggable
+              onDragStart={(e) => handleDragStart(e, todo.id)}
+              className={`flex items-center gap-3 p-3 rounded-lg border transition-colors group ${
+                isSelected
+                  ? 'bg-emerald-100 border-emerald-400 ring-2 ring-emerald-400'
+                  : 'bg-gray-50 border-gray-200 hover:border-emerald-300'
+              } ${onSelectTodo ? 'cursor-pointer touch-manipulation' : 'cursor-move'}`}
             >
-              ×
-            </button>
-          </div>
-        ))}
+              <input
+                type="checkbox"
+                checked={todo.completed}
+                onChange={(e) => {
+                  e.stopPropagation()
+                  onToggle(todo.id)
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-5 h-5 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer"
+              />
+              <span
+                onClick={(e) => {
+                  // For mobile: tap text to select/deselect task
+                  if (onSelectTodo && 'ontouchstart' in window) {
+                    e.stopPropagation()
+                    onSelectTodo(isSelected ? null : todo.id)
+                  }
+                }}
+                onTouchStart={(e) => {
+                  // For mobile: tap text to select/deselect task
+                  if (onSelectTodo) {
+                    e.stopPropagation()
+                    onSelectTodo(isSelected ? null : todo.id)
+                  }
+                }}
+                className="flex-1 text-gray-800 touch-manipulation"
+              >
+                {todo.text}
+              </span>
+              {isSelected && (
+                <span className="text-xs text-emerald-600 font-medium px-2 py-1 bg-emerald-200 rounded hidden sm:inline-block">
+                  Tap date to assign
+                </span>
+              )}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete(todo.id)
+                }}
+                className="opacity-70 sm:opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 transition-opacity px-2"
+                aria-label="Delete"
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
 
         {completedTodos.length > 0 && (
           <div className="mt-6 pt-6 border-t border-gray-200">

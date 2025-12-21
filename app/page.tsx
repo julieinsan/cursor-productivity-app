@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Calendar from '@/components/Calendar'
 import TodoList from '@/components/TodoList'
+import { saveTodos, loadTodos, saveCalendarItems, loadCalendarItems } from '@/lib/storage'
 
 export interface TodoItem {
   id: string
@@ -21,34 +22,36 @@ export interface CalendarItem {
 export default function Home() {
   const [todos, setTodos] = useState<TodoItem[]>([])
   const [calendarItems, setCalendarItems] = useState<CalendarItem[]>([])
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [selectedTodoId, setSelectedTodoId] = useState<string | null>(null)
 
-  // Load from localStorage on mount
+  // Load from IndexedDB (with localStorage fallback) on mount
   useEffect(() => {
-    const savedTodos = localStorage.getItem('todos')
-    const savedCalendarItems = localStorage.getItem('calendarItems')
-    
-    if (savedTodos) {
-      setTodos(JSON.parse(savedTodos))
+    const loadData = async () => {
+      const savedTodos = await loadTodos()
+      const savedCalendarItems = await loadCalendarItems()
+      
+      // Always set the state, even if arrays are empty
+      setTodos(savedTodos)
+      setCalendarItems(savedCalendarItems)
+      setIsLoaded(true)
     }
-    if (savedCalendarItems) {
-      const parsed = JSON.parse(savedCalendarItems)
-      // Migrate old calendar items that don't have completed field
-      const migrated = parsed.map((item: CalendarItem) => ({
-        ...item,
-        completed: item.completed !== undefined ? item.completed : false,
-      }))
-      setCalendarItems(migrated)
-    }
+    loadData()
   }, [])
 
-  // Save to localStorage whenever todos or calendarItems change
+  // Save to IndexedDB (with localStorage fallback) whenever todos or calendarItems change
+  // Only save after initial load is complete
   useEffect(() => {
-    localStorage.setItem('todos', JSON.stringify(todos))
-  }, [todos])
+    if (isLoaded) {
+      saveTodos(todos)
+    }
+  }, [todos, isLoaded])
 
   useEffect(() => {
-    localStorage.setItem('calendarItems', JSON.stringify(calendarItems))
-  }, [calendarItems])
+    if (isLoaded) {
+      saveCalendarItems(calendarItems)
+    }
+  }, [calendarItems, isLoaded])
 
   const addTodo = (text: string) => {
     const newTodo: TodoItem = {
@@ -79,7 +82,10 @@ export default function Home() {
     const exists = calendarItems.some(
       item => item.todoId === todoId && item.date === date
     )
-    if (exists) return
+    if (exists) {
+      setSelectedTodoId(null)
+      return
+    }
 
     const newCalendarItem: CalendarItem = {
       id: Date.now().toString(),
@@ -91,6 +97,7 @@ export default function Home() {
     setCalendarItems([...calendarItems, newCalendarItem])
     // Remove the task from the to-do list after adding to calendar
     setTodos(todos.filter(t => t.id !== todoId))
+    setSelectedTodoId(null)
   }
 
   const removeFromCalendar = (id: string) => {
@@ -104,22 +111,42 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen p-6">
+    <main className="min-h-screen p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
-        <h1 className="text-3xl font-bold text-gray-800 mb-8">Productivity App</h1>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-4 sm:mb-8">Productivity App</h1>
+        
+        {selectedTodoId && (
+          <div className="mb-4 p-3 bg-emerald-100 border border-emerald-400 rounded-lg flex items-center justify-between">
+            <span className="text-emerald-800 font-medium">
+              Task selected: {todos.find(t => t.id === selectedTodoId)?.text || 'Unknown'}
+            </span>
+            <button
+              onClick={() => setSelectedTodoId(null)}
+              className="text-emerald-600 hover:text-emerald-800 px-2"
+              aria-label="Cancel"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+        
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           <TodoList
             todos={todos}
             onAdd={addTodo}
             onDelete={deleteTodo}
             onToggle={toggleTodo}
             onDragStart={(todoId) => todoId}
+            selectedTodoId={selectedTodoId}
+            onSelectTodo={setSelectedTodoId}
           />
           <Calendar
             calendarItems={calendarItems}
             onDrop={addToCalendar}
             onRemove={removeFromCalendar}
             onToggle={toggleCalendarItem}
+            draggedTodoId={selectedTodoId}
+            onDragStart={setSelectedTodoId}
           />
         </div>
       </div>
